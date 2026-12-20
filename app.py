@@ -1,6 +1,5 @@
 import re
 import io
-from datetime import datetime
 import numpy as np
 import trimesh
 import matplotlib.pyplot as plt
@@ -10,8 +9,30 @@ import streamlit as st
 st.set_page_config(page_title="Compilador CAD 3D", layout="centered")
 st.title("⚡ Compilador CAD 3D (build123d)")
 
-nombre_manual = st.text_input("Nombre de pieza (opcional: si lo dejas vacío lo toma del código @model)")
-codigo_usuario = st.text_area("Pega aquí tu código Python de build123d:", height=250)
+# Inicializar estado de las cajas para poder limpiarlas con un botón
+if "nombre_pieza" not in st.session_state:
+    st.session_state.nombre_pieza = ""
+if "codigo_cad" not in st.session_state:
+    st.session_state.codigo_cad = ""
+
+def limpiar_campos():
+    st.session_state.nombre_pieza = ""
+    st.session_state.codigo_cad = ""
+
+nombre_manual = st.text_input(
+    "Nombre de pieza (opcional: si lo dejas vacío lo toma del código @model)",
+    key="nombre_pieza"
+)
+
+codigo_usuario = st.text_area(
+    "Pega aquí tu código Python de build123d:",
+    height=250,
+    key="codigo_cad"
+)
+
+col_compilar, col_limpiar = st.columns([2, 1])
+clic_compilar = col_compilar.button("🚀 Compilar y Ver 3D", type="primary", use_container_width=True)
+col_limpiar.button("🧹 Limpiar todo", on_click=limpiar_campos, use_container_width=True)
 
 def detectar_nombre_pieza(codigo, manual):
     if manual.strip():
@@ -57,7 +78,7 @@ def renderizar_4_vistas(ruta_stl, titulo):
     plt.close(fig)
     return buf.getvalue()
 
-if st.button("🚀 Compilar y Ver 3D", type="primary", use_container_width=True):
+if clic_compilar:
     if not codigo_usuario.strip():
         st.error("Pega tu código primero.")
     else:
@@ -87,9 +108,9 @@ if st.button("🚀 Compilar y Ver 3D", type="primary", use_container_width=True)
                 st.image(png_bytes, use_container_width=True)
                 c1, c2, c3 = st.columns(3)
                 with open("temp.stl", "rb") as f_stl:
-                    c1.download_button("⬇️ STL", f_stl.read(), file_name=f"{nombre_base}.stl")
+                    c1.download_button("⬇️ STL", f_stl.read(), file_name=f"{nombre_base}.stl", use_container_width=True)
                 with open("temp.step", "rb") as f_step:
-                    c2.download_button("⬇️ STEP", f_step.read(), file_name=f"{nombre_base}.step")
-                c3.download_button("⬇️ PNG", png_bytes, file_name=f"{nombre_base}_preview.png")
+                    c2.download_button("⬇️ STEP", f_step.read(), file_name=f"{nombre_base}.step", use_container_width=True)
+                c3.download_button("⬇️ PNG", png_bytes, file_name=f"{nombre_base}_preview.png", use_container_width=True)
         except Exception as e:
             st.error(f"Error: {type(e).__name__}: {e}")
