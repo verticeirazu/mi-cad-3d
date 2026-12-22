@@ -6,10 +6,9 @@ import matplotlib.pyplot as plt
 import build123d as bd
 import streamlit as st
 
-st.set_page_config(page_title="Compilador CAD 3D", layout="centered")
-st.title("⚡ Compilador CAD 3D (build123d)")
+st.set_page_config(page_title="Vértice Irazú — Compilador CAD 3D", layout="centered")
+st.title("⚡ Compilador CAD 3D — Vértice Irazú")
 
-# Inicializar estado de las cajas para poder limpiarlas con un botón
 if "nombre_pieza" not in st.session_state:
     st.session_state.nombre_pieza = ""
 if "codigo_cad" not in st.session_state:
@@ -46,7 +45,7 @@ def detectar_nombre_pieza(codigo, manual):
     m_def = re.search(r'def\s+([a-zA-Z0-9_]+)\s*\(', codigo)
     if m_def and m_def.group(1) != 'model':
         return m_def.group(1)
-    return "pieza"
+    return "pieza_vertice"
 
 def preparar_codigo(codigo):
     codigo = re.sub(r"from\s+(?:cad|text_to_cad)\s+import\s+model", "def model(func):\n    return func", codigo)
@@ -57,33 +56,35 @@ def renderizar_4_vistas(ruta_stl, titulo):
     malla = trimesh.load(ruta_stl, force="mesh")
     v, f = malla.vertices, malla.faces
     limites = malla.bounds
+    dimensiones = malla.extents
     centro = (limites[0] + limites[1]) / 2.0
-    radio = np.max(limites[1] - limites[0]) / 1.8
+    radio = np.max(dimensiones) / 1.8
 
     vistas = [("Isométrica", 25, 45), ("Frontal", 0, -90), ("Lateral", 0, 0), ("Inferior (Z=0)", -85, -90)]
     fig = plt.figure(figsize=(8, 8))
-    fig.suptitle(f"Pieza: {titulo}", fontsize=13, fontweight='bold')
+    fig.suptitle(f"Vértice Irazú | Pieza: {titulo}", fontsize=13, fontweight='bold', color='#181C1E')
     for idx, (nom, elev, azim) in enumerate(vistas, 1):
         ax = fig.add_subplot(2, 2, idx, projection='3d')
-        ax.plot_trisurf(v[:, 0], v[:, 1], v[:, 2], triangles=f, color='#3182ce', edgecolor='none', shade=True)
+        ax.plot_trisurf(v[:, 0], v[:, 1], v[:, 2], triangles=f, color='#059669', edgecolor='none', shade=True)
         ax.set_xlim(centro[0] - radio, centro[0] + radio)
         ax.set_ylim(centro[1] - radio, centro[1] + radio)
         ax.set_zlim(centro[2] - radio, centro[2] + radio)
         ax.view_init(elev=elev, azim=azim)
-        ax.set_title(nom, fontsize=10, fontweight='bold')
+        ax.set_title(nom, fontsize=10, fontweight='bold', color='#181C1E')
         ax.set_axis_off()
     plt.tight_layout(rect=[0, 0, 1, 0.96], pad=0.5)
     buf = io.BytesIO()
     plt.savefig(buf, format='png', dpi=120)
     plt.close(fig)
-    return buf.getvalue()
+    return buf.getvalue(), dimensiones, limites[0][2]
 
 if clic_compilar:
     if not codigo_usuario.strip():
         st.error("Pega tu código primero.")
     else:
         nombre_base = detectar_nombre_pieza(codigo_usuario, nombre_manual)
-        entorno = {}
+        entorno = {"bd": bd}
+        exec("from build123d import *", entorno)
         try:
             exec(preparar_codigo(codigo_usuario), entorno)
             solido = None
@@ -103,9 +104,14 @@ if clic_compilar:
                 bd.export_step(solido, "temp.step")
                 bd.export_stl(solido, "temp.stl", tolerance=0.02)
                 bd.export_stl(solido, "prev.stl", tolerance=0.2)
-                png_bytes = renderizar_4_vistas("prev.stl", nombre_base)
+                png_bytes, dims, z_min = renderizar_4_vistas("prev.stl", nombre_base)
 
                 st.image(png_bytes, use_container_width=True)
+                st.info(
+                    f"📐 **Dimensiones reales:** `{dims[0]:.2f} mm` (X) × `{dims[1]:.2f} mm` (Y) × `{dims[2]:.2f} mm` (Z)  |  "
+                    f"**Base Z min:** `{z_min:.2f} mm`"
+                )
+
                 c1, c2, c3 = st.columns(3)
                 with open("temp.stl", "rb") as f_stl:
                     c1.download_button("⬇️ STL", f_stl.read(), file_name=f"{nombre_base}.stl", use_container_width=True)
