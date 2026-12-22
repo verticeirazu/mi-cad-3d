@@ -48,7 +48,12 @@ def detectar_nombre_pieza(codigo, manual):
     return "pieza_vertice"
 
 def preparar_codigo(codigo):
-    codigo = re.sub(r"from\s+(?:cad|text_to_cad)\s+import\s+model", "def model(func):\n    return func", codigo)
+    codigo = re.sub(
+        r"^([ \t]*)from\s+(?:cad|text_to_cad)\s+import\s+model.*$",
+        r"\1model = lambda f: f",
+        codigo,
+        flags=re.MULTILINE,
+    )
     lineas = [l for l in codigo.splitlines() if not re.search(r'\b(model\.export|export_step|export_stl)\s*\(', l)]
     return "\n".join(lineas)
 
